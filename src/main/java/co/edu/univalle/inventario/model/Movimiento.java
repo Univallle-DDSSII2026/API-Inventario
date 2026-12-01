@@ -107,4 +107,27 @@ public class Movimiento {
         movimiento.fechaRegistro = Instant.now();
         return movimiento;
     }
+
+    /**
+     * Crea una salida por pedido de producto terminado asociada a una solicitud (HU_CUTIT_04).
+     * @param articulo producto terminado que sale del inventario
+     * @param cantidad unidades entregadas en el pedido
+     * @param fecha fecha de la salida
+     * @param referencia referencia del pedido o backorder
+     * @param solicitudId identificador compartido por todas las líneas de la misma solicitud
+     * @return movimiento listo para persistir
+     */
+    public static Movimiento salidaPedido(Articulo articulo, BigDecimal cantidad, LocalDate fecha,
+            String referencia, UUID solicitudId) {
+        Movimiento movimiento = new Movimiento();
+        movimiento.articulo = articulo;
+        movimiento.tipo = "Salida";
+        movimiento.origen = "Pedido";
+        movimiento.cantidad = cantidad;
+        movimiento.fecha = fecha;
+        movimiento.referencia = referencia;
+        movimiento.solicitudId = solicitudId;
+        movimiento.fechaRegistro = Instant.now();
+        return movimiento;
+    }
 }
