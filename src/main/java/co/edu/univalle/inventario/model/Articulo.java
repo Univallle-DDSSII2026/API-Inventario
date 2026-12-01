@@ -1,5 +1,8 @@
 package co.edu.univalle.inventario.model;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -11,8 +14,6 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -130,5 +131,13 @@ public class Articulo {
      */
     public void incrementarExistencias(BigDecimal cantidad) {
         existencias = existencias.add(cantidad);
+    }
+
+    /**
+     * Resta unidades ya validadas de las existencias (HU_CUTIT_04).
+     * @param cantidad unidades que salen del inventario
+     */
+    public void decrementarExistencias(BigDecimal cantidad) {
+        existencias = existencias.subtract(cantidad);
     }
 }
