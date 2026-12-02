@@ -26,3 +26,8 @@ management:
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
+
+# Seguridad: sin API_KEYS la API queda abierta (pruebas y local). En producción se define en el .env del servidor.
+seguridad:
+  api-keys: ${API_KEYS:}
+  limite-por-minuto: ${LIMITE_PETICIONES_MINUTO:60}

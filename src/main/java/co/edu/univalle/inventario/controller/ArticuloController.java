@@ -1,19 +1,28 @@
 package co.edu.univalle.inventario.controller;
 
+import co.edu.univalle.inventario.command.ModificarArticuloCommand;
 import co.edu.univalle.inventario.command.RegistrarArticuloTercerosCommand;
 import co.edu.univalle.inventario.command.RegistrarMateriaPrimaCommand;
 import co.edu.univalle.inventario.dto.ArticuloDto;
+import co.edu.univalle.inventario.dto.ErrorResponse;
+import co.edu.univalle.inventario.dto.ModificacionArticuloDto;
+import co.edu.univalle.inventario.dto.ModificarArticuloDto;
 import co.edu.univalle.inventario.dto.RegistrarArticuloTercerosDto;
 import co.edu.univalle.inventario.dto.RegistroArticuloDto;
 import co.edu.univalle.inventario.dto.RegistrarMateriaPrimaDto;
 import co.edu.univalle.inventario.model.Articulo;
 import co.edu.univalle.inventario.service.ArticuloService;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -32,6 +41,10 @@ import org.springframework.web.bind.annotation.PutMapping;
 @RequiredArgsConstructor
 public class ArticuloController {
 
+    private static final String DATOS_INVALIDOS = "Datos inválidos: el mensaje indica la primera regla incumplida";
+    private static final String UNIDAD_O_DATOS_INVALIDOS =
+            "Datos inválidos (por ejemplo, Unidad de medida distinta de und, g, kg, mL, L o m)";
+
     private final ArticuloService articuloService;
 
     /**
@@ -41,6 +54,10 @@ public class ArticuloController {
      */
     @GetMapping("/articulos/{codigo}")
     @Operation(summary = "Consultar un artículo por su código")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "El artículo"),
+        @ApiResponse(responseCode = "404", description = "No existe un artículo con ese código",
+                    content = @Content)})
     public ResponseEntity<ArticuloDto> consultarArticulo(@PathVariable("codigo") String codigo) {
         return articuloService.consultarArticulo(codigo)
                 .map(ArticuloDto::de)
@@ -55,6 +72,12 @@ public class ArticuloController {
      */
     @PostMapping("/articulos-terceros")
     @Operation(summary = "Registrar un artículo de terceros")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Artículo registrado"),
+        @ApiResponse(responseCode = "400", description = DATOS_INVALIDOS,
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "409", description = "Ya existe un artículo con ese nombre",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))})
     public ResponseEntity<RegistroArticuloDto> registrar(@Valid @RequestBody RegistrarArticuloTercerosDto dto) {
         Articulo articulo = articuloService.registrar(
                 new RegistrarArticuloTercerosCommand(dto.nombre(), dto.descripcion()));
@@ -70,6 +93,12 @@ public class ArticuloController {
      */
     @PostMapping("/productos-terminados")
     @Operation(summary = "Registrar un producto terminado")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Producto terminado registrado"),
+        @ApiResponse(responseCode = "400", description = DATOS_INVALIDOS,
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "409", description = "Ya existe un artículo con ese nombre",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))})
     public ResponseEntity<RegistroArticuloDto> registrarProductoTerminado(
             @Valid @RequestBody RegistrarArticuloTercerosDto dto) {
         Articulo articulo = articuloService.registrarProductoTerminado(
@@ -86,6 +115,12 @@ public class ArticuloController {
      */
     @PutMapping("/articulos/{codigo}/umbral")
     @Operation(summary = "Definir el umbral mínimo de un artículo")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Umbral mínimo actualizado"),
+        @ApiResponse(responseCode = "400", description = DATOS_INVALIDOS,
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "404", description = "No existe un artículo con ese código",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))})
     public ResponseEntity<UmbralActualizadoDto> definirUmbral(@PathVariable("codigo") String codigo,
             @RequestBody(required = false) DefinirUmbralDto dto) {
         String umbralMinimo = dto == null ? null : dto.umbralMinimo();
@@ -100,10 +135,39 @@ public class ArticuloController {
      */
     @PostMapping("/materias-primas")
     @Operation(summary = "Registrar una materia prima")
+    @ApiResponses({
+        @ApiResponse(responseCode = "201", description = "Materia prima registrada"),
+        @ApiResponse(responseCode = "400", description = UNIDAD_O_DATOS_INVALIDOS,
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "409", description = "Ya existe un artículo con ese nombre",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))})
     public ResponseEntity<RegistroArticuloDto> registrarMateriaPrima(
             @Valid @RequestBody RegistrarMateriaPrimaDto dto) {
         Articulo articulo = articuloService.registrarMateriaPrima(
                 new RegistrarMateriaPrimaCommand(dto.nombre(), dto.descripcion(), dto.unidadMedida()));
         return ResponseEntity.status(HttpStatus.CREATED).body(RegistroArticuloDto.de(articulo));
+    }
+
+    /**
+     * Modifica el Nombre y la Descripción de un artículo (HU_CUTIT_10). No cambia Existencias ni movimientos.
+     * @param codigo código del artículo (por ejemplo, PT-00001)
+     * @param dto nuevo nombre y, opcionalmente, nueva descripción
+     * @return 200 con el mensaje de confirmación y el artículo modificado
+     */
+    @PatchMapping("/articulos/{codigo}")
+    @Operation(summary = "Modificar el nombre y la descripción de un artículo")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "Artículo modificado"),
+        @ApiResponse(responseCode = "400", description = DATOS_INVALIDOS,
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "404", description = "No existe un artículo con ese código",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
+        @ApiResponse(responseCode = "409", description = "Otro artículo ya tiene ese nombre",
+                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))})
+    public ResponseEntity<ModificacionArticuloDto> modificarArticulo(@PathVariable("codigo") String codigo,
+            @Valid @RequestBody ModificarArticuloDto dto) {
+        Articulo articulo = articuloService.modificar(
+                new ModificarArticuloCommand(codigo, dto.nombre(), dto.descripcion()));
+        return ResponseEntity.ok(ModificacionArticuloDto.de(articulo));
     }
 }

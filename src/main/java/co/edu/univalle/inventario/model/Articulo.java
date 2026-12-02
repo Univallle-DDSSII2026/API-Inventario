@@ -1,5 +1,8 @@
 package co.edu.univalle.inventario.model;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -11,8 +14,6 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import java.math.BigDecimal;
-import java.math.RoundingMode;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -116,6 +117,17 @@ public class Articulo {
     }
 
     /**
+     * Reemplaza el Nombre y la Descripción (HU_CUTIT_10, criterio 10). No toca las Existencias, el Umbral mínimo, la
+     * Unidad de medida ni el Código.
+     * @param nombre nuevo Nombre ya validado y con los espacios ajustados
+     * @param descripcion nueva Descripción ya ajustada, o null para dejarla vacía
+     */
+    public void modificarDatos(String nombre, String descripcion) {
+        this.nombre = nombre;
+        this.descripcion = descripcion;
+    }
+
+    /**
      * Calcula el Estado de existencias (HU_CUTIT_06, criterio 6): "Stock bajo" si las Existencias son estrictamente
      * menores que el Umbral mínimo y "Normal" si son mayores o iguales.
      * @return el estado calculado con los valores actuales
@@ -130,5 +142,13 @@ public class Articulo {
      */
     public void incrementarExistencias(BigDecimal cantidad) {
         existencias = existencias.add(cantidad);
+    }
+
+    /**
+     * Resta unidades ya validadas de las existencias (HU_CUTIT_04).
+     * @param cantidad unidades que salen del inventario
+     */
+    public void decrementarExistencias(BigDecimal cantidad) {
+        existencias = existencias.subtract(cantidad);
     }
 }
