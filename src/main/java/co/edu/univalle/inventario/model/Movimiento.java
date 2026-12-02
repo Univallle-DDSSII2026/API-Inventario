@@ -130,4 +130,21 @@ public class Movimiento {
         movimiento.fechaRegistro = Instant.now();
         return movimiento;
     }
+
+        /**
+     * Crea una salida de insumos por fabricación de una materia prima o un artículo de terceros (HU_CUTIT_12).
+     * Es igual a una salida por pedido, pero con origen "Fabricación".
+     * @param articulo materia prima o artículo de terceros que sale del inventario
+     * @param cantidad cantidad consumida en la fabricación
+     * @param fecha fecha de la salida
+     * @param referencia referencia de fabricación
+     * @param solicitudId identificador compartido por todas las líneas de la misma solicitud
+     * @return movimiento listo para persistir
+     */
+    public static Movimiento salidaFabricacion(Articulo articulo, BigDecimal cantidad, LocalDate fecha,
+            String referencia, UUID solicitudId) {
+        Movimiento movimiento = salidaPedido(articulo, cantidad, fecha, referencia, solicitudId);
+        movimiento.origen = "Fabricación";
+        return movimiento;
+    }
 }
