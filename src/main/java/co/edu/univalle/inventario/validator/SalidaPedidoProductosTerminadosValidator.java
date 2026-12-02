@@ -8,6 +8,7 @@ import org.springframework.stereotype.Component;
 
 import co.edu.univalle.inventario.exception.SolicitudInvalidaException;
 import co.edu.univalle.inventario.model.Articulo;
+import co.edu.univalle.inventario.model.TipoArticulo;
 import lombok.RequiredArgsConstructor;
 
 /**
@@ -134,6 +135,52 @@ public class SalidaPedidoProductosTerminadosValidator {
     }
 
     /**
+     * Exige el tipo de artículo seleccionado por la ruta de salida por pedido.
+     *
+     * @param numeroLinea posición de la línea empezando en 1
+     * @param articulo artículo existente consultado
+     * @param tipoEsperado tipo de artículo permitido por el endpoint
+     */
+    public void validarTipoLinea(int numeroLinea, Articulo articulo, TipoArticulo tipoEsperado) {
+        if (tipoEsperado == TipoArticulo.PRODUCTO_TERMINADO) {
+            validarTipoLinea(numeroLinea, articulo);
+        } else if (articulo.getTipo() != tipoEsperado) {
+            throw new SolicitudInvalidaException(
+                    "Línea %d: el artículo %s no es un artículo de terceros"
+                            .formatted(numeroLinea, articulo.getCodigo()));
+        }
+    }
+
+    /**
+     * Valida la cantidad de terceros y compara el saldo sin expandir exponentes fuera de capacidad.
+     *
+     * @param numeroLinea posición de la línea empezando en 1
+     * @param articulo artículo de terceros bloqueado
+     * @param valor cantidad recibida como texto
+     * @return cantidad entera positiva que puede descontarse
+     */
+    public BigDecimal validarCantidadYExistenciasTerceros(int numeroLinea, Articulo articulo, String valor) {
+        BigDecimal cantidad;
+        try {
+            cantidad = ingresoFabricacionValidator.validarCantidad(valor);
+        } catch (SolicitudInvalidaException excepcion) {
+            throw new SolicitudInvalidaException(formatearErrorLinea(numeroLinea, excepcion.getMessage()));
+        }
+
+        try {
+            ingresoFabricacionValidator.validarRepresentabilidad(cantidad);
+        } catch (SolicitudInvalidaException excepcion) {
+            if (cantidad.compareTo(articulo.getExistencias()) > 0) {
+                throw errorExistencias(numeroLinea, articulo, cantidad.toString());
+            }
+            throw new SolicitudInvalidaException(formatearErrorLinea(numeroLinea, excepcion.getMessage()));
+        }
+
+        validarExistenciasLinea(numeroLinea, articulo, cantidad);
+        return cantidad;
+    }
+
+    /**
      * Valida que la cantidad de la línea sea numérica, entera, mayor o igual a 1 y representable (criterio 7.3).
      *
      * @param numeroLinea posición de la línea empezando en 1
@@ -159,10 +206,7 @@ public class SalidaPedidoProductosTerminadosValidator {
      */
     public void validarExistenciasLinea(int numeroLinea, Articulo articulo, BigDecimal cantidad) {
         if (cantidad.compareTo(articulo.getExistencias()) > 0) {
-            throw new SolicitudInvalidaException(
-                    "Línea %d: la cantidad solicitada (%s) supera las existencias (%s) del artículo %s"
-                            .formatted(numeroLinea, formatearNumero(cantidad),
-                                    formatearNumero(articulo.getExistencias()), articulo.getCodigo()));
+            throw errorExistencias(numeroLinea, articulo, formatearNumero(cantidad));
         }
     }
 
@@ -179,6 +223,13 @@ public class SalidaPedidoProductosTerminadosValidator {
             throw new SolicitudInvalidaException(
                     "Línea %d: el artículo %s ya está en la línea %d".formatted(numeroLinea, codigo, lineaPrevia));
         }
+    }
+
+    private SolicitudInvalidaException errorExistencias(int numeroLinea, Articulo articulo, String cantidad) {
+        return new SolicitudInvalidaException(
+                "Línea %d: la cantidad solicitada (%s) supera las existencias (%s) del artículo %s"
+                        .formatted(numeroLinea, cantidad, formatearNumero(articulo.getExistencias()),
+                                articulo.getCodigo()));
     }
 
     private void exigirCampo(Object valor, String campo) {

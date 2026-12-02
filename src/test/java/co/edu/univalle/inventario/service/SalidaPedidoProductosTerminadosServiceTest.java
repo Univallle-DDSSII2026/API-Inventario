@@ -157,6 +157,37 @@ class SalidaPedidoProductosTerminadosServiceTest {
         verifyNoInteractions(articuloRepository, movimientoRepository);
     }
 
+    @Test
+    void deberia_permitir_en_pt_repetir_codigo_si_la_primera_cantidad_esta_vacia() {
+        Articulo pt = crearArticulo(TipoArticulo.PRODUCTO_TERMINADO, "PT-00001", "Producto", "10");
+        when(articuloRepository.findBloqueadoByCodigo(pt.getCodigo())).thenReturn(Optional.of(pt));
+        var comando = new RegistrarSalidaPedidoCommand("PED", fechaHoy, List.of(
+                new LineaSalidaPedido(pt.getCodigo(), ""), new LineaSalidaPedido(pt.getCodigo(), "2")));
+
+        var resultado = service.registrar(comando);
+
+        assertThat(resultado.aceptadas()).isEqualTo(1);
+        assertThat(resultado.lineasRechazadas()).containsExactly("Línea 1: el campo Cantidad es obligatorio");
+        assertThat(pt.getExistencias()).isEqualByComparingTo("8");
+    }
+
+    @Test
+    void deberia_reservar_en_at_el_codigo_de_una_linea_con_cantidad_vacia() {
+        Articulo at = crearArticulo(TipoArticulo.ARTICULO_TERCEROS, "AT-00001", "Tercero", "10");
+        when(articuloRepository.findBloqueadoByCodigo(at.getCodigo())).thenReturn(Optional.of(at));
+        var comando = new RegistrarSalidaPedidoCommand("PED", fechaHoy, List.of(
+                new LineaSalidaPedido(" AT-00001 ", ""), new LineaSalidaPedido(at.getCodigo(), "2")));
+
+        var resultado = service.registrarArticulosTerceros(comando);
+
+        assertThat(resultado.aceptadas()).isZero();
+        assertThat(resultado.lineasRechazadas()).containsExactly(
+                "Línea 1: el campo Cantidad es obligatorio",
+                "Línea 2: el artículo AT-00001 ya está en la línea 1");
+        assertThat(at.getExistencias()).isEqualByComparingTo("10");
+        verifyNoInteractions(movimientoRepository);
+    }
+
     private Articulo crearArticulo(TipoArticulo tipo, String codigo, String nombre, String existencias) {
         Articulo articulo = Articulo.nuevo(tipo, codigo, nombre, null,
                 tipo == TipoArticulo.MATERIA_PRIMA ? "kg" : null);

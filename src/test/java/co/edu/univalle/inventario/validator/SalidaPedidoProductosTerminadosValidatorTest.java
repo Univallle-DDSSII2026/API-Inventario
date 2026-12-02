@@ -146,4 +146,15 @@ class SalidaPedidoProductosTerminadosValidatorTest {
                 .isInstanceOf(SolicitudInvalidaException.class)
                 .hasMessage("Línea 11: el artículo PT-00001 ya está en la línea 1");
     }
+
+    @Test
+    void deberia_validar_tipo_esperado_para_salidas_de_terceros() {
+        Articulo at = Articulo.nuevo(TipoArticulo.ARTICULO_TERCEROS, "AT-00001", "Tercero", null);
+        Articulo pt = Articulo.nuevo(TipoArticulo.PRODUCTO_TERMINADO, "PT-00001", "Producto", null);
+
+        validator.validarTipoLinea(1, at, TipoArticulo.ARTICULO_TERCEROS);
+        assertThatThrownBy(() -> validator.validarTipoLinea(2, pt, TipoArticulo.ARTICULO_TERCEROS))
+                .isInstanceOf(SolicitudInvalidaException.class)
+                .hasMessage("Línea 2: el artículo PT-00001 no es un artículo de terceros");
+    }
 }
