@@ -1,6 +1,7 @@
 package co.edu.univalle.inventario.service;
 
 import co.edu.univalle.inventario.command.DefinirUmbralCommand;
+import co.edu.univalle.inventario.command.ModificarArticuloCommand;
 import co.edu.univalle.inventario.command.RegistrarArticuloTercerosCommand;
 import co.edu.univalle.inventario.command.RegistrarMateriaPrimaCommand;
 import co.edu.univalle.inventario.exception.ArticuloNoEncontradoException;
@@ -95,6 +96,38 @@ public class ArticuloService {
                 .orElseThrow(() -> new ArticuloNoEncontradoException(codigo));
         articulo.definirUmbral(articuloValidator.validarUmbral(articulo, command.umbralMinimo()));
         return articuloRepository.saveAndFlush(articulo);
+    }
+
+    /**
+     * Modifica el Nombre y la Descripción de un artículo (HU_CUTIT_10): valida el código, que el artículo exista y que
+     * el nuevo nombre no lo use otro artículo; luego reemplaza los dos campos sin tocar Existencias ni movimientos. Si
+     * la Descripción no se envía, se conserva la actual.
+     * @param command código de la ruta y nuevos Nombre y Descripción, ya con los espacios ajustados
+     * @return el artículo modificado
+     * @throws co.edu.univalle.inventario.exception.SolicitudInvalidaException si el código está vacío o no tiene el
+     *         formato XX-00000
+     * @throws ArticuloNoEncontradoException si no existe un artículo con ese código
+     * @throws NombreDuplicadoException si otro artículo ya tiene ese nombre
+     */
+    @Transactional
+    public Articulo modificar(ModificarArticuloCommand command) {
+        String codigo = command.codigo() == null ? null : command.codigo().strip();
+        articuloValidator.validarCodigoObligatorio(codigo);
+        articuloValidator.validarFormatoCodigo(codigo);
+        // Se bloquea la fila: así las Existencias no cambian entre que se lee y se guarda el artículo.
+        Articulo articulo = articuloRepository.findBloqueadoByCodigo(codigo)
+                .orElseThrow(() -> new ArticuloNoEncontradoException(codigo));
+        articuloValidator.validarNombreModificado(articulo, command.nombre());
+        String descripcion = command.descripcion() == null
+                ? articulo.getDescripcion()
+                : descripcionOpcional(command.descripcion());
+        articulo.modificarDatos(command.nombre(), descripcion);
+        try {
+            return articuloRepository.saveAndFlush(articulo);
+        } catch (DataIntegrityViolationException excepcion) {
+            // El índice único de nombre rechazó una modificación simultánea con el mismo nombre.
+            throw new NombreDuplicadoException(command.nombre());
+        }
     }
 
     private Articulo guardarNuevo(TipoArticulo tipo, RegistrarArticuloTercerosCommand command) {

@@ -38,6 +38,33 @@ public class ArticuloValidator {
     }
 
     /**
+     * Criterio 9 de HU_CUTIT_10: ningún otro artículo, de cualquier tipo, puede tener ya el nuevo nombre (sin importar
+     * mayúsculas). El propio artículo se excluye, así que conservar su nombre actual, o cambiar solo las mayúsculas, es
+     * válido.
+     *
+     * @param articulo artículo que se está modificando
+     * @param nombre nuevo nombre ya ajustado
+     * @throws NombreDuplicadoException si otro artículo ya usa el nombre
+     */
+    public void validarNombreModificado(Articulo articulo, String nombre) {
+        if (articuloRepository.existsByNombreIgnoreCaseAndIdNot(nombre, articulo.getId())) {
+            throw new NombreDuplicadoException(nombre);
+        }
+    }
+
+    /**
+     * Criterio 2 de HU_CUTIT_10: el Código del artículo es obligatorio.
+     *
+     * @param codigo Código del artículo recibido, sin espacios al inicio ni al final
+     * @throws SolicitudInvalidaException si está vacío
+     */
+    public void validarCodigoObligatorio(String codigo) {
+        if (estaVacio(codigo)) {
+            throw new SolicitudInvalidaException("El campo Código del artículo es obligatorio");
+        }
+    }
+
+    /**
      * Criterio 2 de HU_CUTIT_06: el Código del artículo y el Umbral mínimo son obligatorios.
      *
      * @param codigo Código del artículo recibido, sin espacios al inicio ni al final

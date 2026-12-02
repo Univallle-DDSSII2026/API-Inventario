@@ -25,6 +25,15 @@ public interface ArticuloRepository extends JpaRepository<Articulo, Long> {
      */
     boolean existsByNombreIgnoreCase(String nombre);
 
+    /**
+     * Indica si otro artículo, distinto del dado, ya tiene ese nombre, sin importar mayúsculas (HU_CUTIT_10,
+     * criterio 9).
+     * @param nombre nombre ya normalizado
+     * @param id identificador del artículo que se está modificando, que se excluye de la comparación
+     * @return true si el nombre ya lo usa otro artículo
+     */
+    boolean existsByNombreIgnoreCaseAndIdNot(String nombre, Long id);
+
 
     /**
      * Busca y bloquea la fila del artículo hasta que termine la transacción.
