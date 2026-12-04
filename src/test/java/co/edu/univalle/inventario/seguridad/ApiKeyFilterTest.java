@@ -21,7 +21,8 @@ class ApiKeyFilterTest {
         "/swagger-ui.html",
         "/swagger-ui/index.html",
         "/v3/api-docs",
-        "/v3/api-docs/swagger-config");
+        "/v3/api-docs/swagger-config",
+        "/webhooks/notificaciones");
 
     private ApiKeyFilter filtro(String llaves, int limite) {
         return new ApiKeyFilter(new SeguridadProperties(llaves, limite), Clock.systemUTC());
@@ -149,6 +150,21 @@ class ApiKeyFilterTest {
         for (String ruta : RUTAS_PUBLICAS) {
             assertThat(enviar(filtro, ruta, null).paso()).as(ruta).isTrue();
         }
+    }
+
+    @Test
+    void deberia_exigir_llave_en_las_metricas_de_prometheus() throws Exception {
+        // Arrange
+        ApiKeyFilter filtro = filtro(LLAVES, 60);
+
+        // Act
+        Resultado sinLlave = enviar(filtro, "/actuator/prometheus", null);
+        Resultado conLlave = enviar(filtro, "/actuator/prometheus", "llave-fab-123");
+
+        // Assert
+        assertThat(sinLlave.paso()).isFalse();
+        assertThat(sinLlave.respuesta().getStatus()).isEqualTo(401);
+        assertThat(conLlave.paso()).isTrue();
     }
 
     @Test

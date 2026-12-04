@@ -21,7 +21,15 @@ management:
   endpoints:
     web:
       exposure:
-        include: health
+        # /actuator/prometheus exige API Key (no es ruta pública): Prometheus la envía en X-API-Key.
+        include: health,prometheus
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      # Habilita los percentiles (p95) de la latencia de las peticiones HTTP en Grafana.
+      percentiles-histogram:
+        http.server.requests: true
 
 springdoc:
   swagger-ui:
@@ -31,3 +39,14 @@ springdoc:
 seguridad:
   api-keys: ${API_KEYS:}
   limite-por-minuto: ${LIMITE_PETICIONES_MINUTO:60}
+
+# Integración con la API de Notificaciones (equipo 5). Sin URL o sin llave no se envía nada (local y pruebas).
+# La llave se pide al equipo de Notificaciones por un canal privado y solo vive en el .env del servidor.
+notificaciones:
+  url: ${NOTIFICACIONES_URL:}
+  api-key: ${NOTIFICACIONES_API_KEY:}
+  timeout-segundos: ${NOTIFICACIONES_TIMEOUT_SEGUNDOS:3}
+  # Secreto que entrega Notificaciones al registrar el callback (PUT /notificaciones/callbacks). Sin secreto el
+  # endpoint /webhooks/notificaciones responde 503.
+  webhook:
+    secreto: ${NOTIFICACIONES_WEBHOOK_SECRETO:}

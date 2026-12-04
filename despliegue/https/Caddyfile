@@ -1,0 +1,5 @@
+# Proxy inverso con HTTPS automático (Let's Encrypt) hacia el backend, que escucha en localhost:8080.
+# DOMINIO viene de docker-compose.yml, por ejemplo 16-59-140-107.sslip.io (sslip.io resuelve la IP escrita en el nombre).
+{$DOMINIO} {
+	reverse_proxy localhost:8080
+}

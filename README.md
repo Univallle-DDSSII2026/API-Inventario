@@ -128,6 +128,89 @@ Reporte de cobertura: `build/reports/jacoco/test/html/index.html`
 
 El CI exige una cobertura de líneas de al menos 80 %.
 
+## Integración con Notificaciones (alertas de stock)
+
+El paquete `co.edu.univalle.inventario.notificaciones` envía a la API de Notificaciones (equipo 5) un aviso cuando un artículo queda en stock bajo o vuelve a la normalidad. Quien implemente una HU que cambie existencias (movimientos, ajustes, producción) solo debe llamar a `NotificadorStock`:
+
+```java
+EstadoExistencias antes = articulo.estadoExistencias();
+// ... registrar el movimiento y actualizar las existencias ...
+notificadorStock.notificarCambio(articulo, antes);
+```
+
+- Si el artículo queda en stock bajo se envía `DETECTADA`; si estaba en stock bajo y ya no, `REPUESTO`; en otro caso no se envía nada.
+- El envío ocurre después de confirmar la transacción y en otro hilo. Si Notificaciones falla o tarda, el movimiento no se afecta; solo queda un registro en el log.
+- Tipos: `PRODUCTO_TERMINADO` se reporta como `STOCK_BAJO_PRODUCTO`; `MATERIA_PRIMA` y `ARTICULO_TERCEROS`, como `STOCK_BAJO_INSUMO`.
+- El contrato pide enteros, así que las existencias y el umbral se redondean hacia abajo y el nombre se corta a 100 caracteres.
+
+### Configuración
+
+| Variable | Descripción |
+|---|---|
+| `NOTIFICACIONES_URL` | URL base de la API de Notificaciones. |
+| `NOTIFICACIONES_API_KEY` | Llave del rol `inventario`. Es privada: va solo en el `.env` del servidor y en los secretos de GitHub, nunca en el repositorio, Trello ni documentos. |
+| `NOTIFICACIONES_TIMEOUT_SEGUNDOS` | Tiempo máximo de espera (3 por defecto). |
+
+Si falta la URL o la llave, la integración queda desactivada y no se envía nada. Es el comportamiento en local y en las pruebas.
+
+### Recibir notificaciones (callback)
+
+Notificaciones entrega cada notificación del equipo con un `POST` firmado a una URL `https` pública (HU-NOT-17, Sprint 3). El endpoint ya existe: `POST /webhooks/notificaciones`. No pide API Key; se autentica con la firma HMAC SHA-256 de `<X-Timestamp>.<cuerpo>`, rechaza marcas de más de 5 minutos e ignora las repetidas por `X-Notification-Id`.
+
+Para reaccionar a una notificación, cree un `@Component` que implemente `ManejadorNotificacion` (recibe cada notificación; ignore los tipos que no le interesen y evite duplicar efectos, porque un fallo se reintenta). Por defecto solo queda un registro en el log.
+
+| Respuesta | Significado |
+|---|---|
+| 200 | Recibida, o repetida y ya atendida. |
+| 400 / 401 | Cuerpo o id inválidos / firma incorrecta o vencida. |
+| 500 | Un manejador falló: Notificaciones reintenta a los 5 minutos, hasta 3 veces. |
+| 503 | Falta `NOTIFICACIONES_WEBHOOK_SECRETO`. |
+
+### HTTPS y callback de Notificaciones
+
+Notificaciones solo acepta URLs `https`, y el backend responde por `http://IP:8080`. Se resuelve con Caddy, que obtiene el certificado solo:
+
+1. En el Security Group de la instancia, abra los puertos 80 y 443 (TCP, desde cualquier origen).
+2. En EC2, copie la carpeta `despliegue/https` y arranque Caddy una sola vez. El dominio es la IP pública con guiones más `.sslip.io`:
+   ```bash
+   cd ~/despliegue/https
+   DOMINIO=16-59-140-107.sslip.io docker compose up -d
+   curl https://16-59-140-107.sslip.io/actuator/health
+   ```
+3. Registre el callback con la llave del rol `inventario`. La respuesta trae el `secreto` una sola vez:
+   ```bash
+   curl -X PUT https://3-147-227-180.sslip.io/notificaciones/callbacks \
+     -H "X-API-Key: $NOTIFICACIONES_API_KEY" -H "Content-Type: application/json" \
+     -d '{"url": "https://16-59-140-107.sslip.io/webhooks/notificaciones"}'
+   ```
+4. Guarde ese secreto como `NOTIFICACIONES_WEBHOOK_SECRETO` en el `.env` del servidor y reinicie el backend. Si se pierde, repita el paso 3 con `"regenerarSecreto": true`.
+
+Si la IP pública de la instancia cambia (sin IP elástica), cambia el dominio y hay que repetir los pasos 2 y 3.
+
+## Monitoreo con Prometheus y Grafana
+
+La API expone sus métricas en `GET /actuator/prometheus` (peticiones, latencias, JVM, conexiones a la base de datos). Ese endpoint **exige API Key**, igual que el resto. Prometheus las recoge cada 15 segundos y Grafana las muestra en el tablero "API de Inventario" (carpeta Inventario).
+
+Los archivos están en `despliegue/monitoreo/` y son independientes del despliegue del backend. Requieren que el backend ya esté corriendo, porque se unen a su red.
+
+### Puesta en marcha en EC2
+
+1. En el `.env` del backend, agregue un consumidor para Prometheus a `API_KEYS` (por ejemplo `...,prometheus:<llave>`; genere la llave con `openssl rand -hex 24`) y reinicie el backend.
+2. Copie `despliegue/monitoreo` a `~/despliegue/monitoreo` y cree la llave y la contraseña de Grafana:
+   ```bash
+   cd ~/despliegue/monitoreo
+   mkdir -p secretos
+   printf '%s' '<llave>' > secretos/prometheus_api_key && chmod 644 secretos/prometheus_api_key
+   cp .env.example .env   # y escriba GRAFANA_ADMIN_PASSWORD
+   docker compose up -d
+   ```
+3. Abra el puerto 3000 (TCP) en el Security Group y entre a `http://<IP>:3000` con el usuario `admin` y esa contraseña. Prometheus queda solo en `127.0.0.1:9090` del servidor, sin acceso desde Internet.
+4. Verifique en `http://127.0.0.1:9090/targets` (con un túnel SSH o `curl` desde el servidor) que `inventario-api` esté `UP`. Haga algunas peticiones a la API para que el tablero muestre datos.
+
+La llave de Prometheus y la contraseña de Grafana son privadas: no van al repositorio ni a Trello. En local se puede probar igual con `docker compose up` en la raíz y luego el mismo `docker compose up -d` en `despliegue/monitoreo` (si `API_KEYS` está vacía, la llave del archivo se ignora).
+
+Las instancias pequeñas pueden quedarse cortas de memoria: Prometheus y Grafana limitan cada uno a 256 MB, además de los 512 MB del backend y 256 MB de PostgreSQL. Compruebe `free -h` antes de arrancarlos.
+
 ## Despliegue continuo en EC2
 
 El workflow se ejecuta manualmente sobre `main`. Elige uno de estos modos:
