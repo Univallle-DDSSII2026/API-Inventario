@@ -1,0 +1,17 @@
+global:
+  scrape_interval: 15s
+
+scrape_configs:
+  - job_name: inventario-api
+    metrics_path: /actuator/prometheus
+    # El endpoint exige API Key: la llave del consumidor "prometheus" se lee de un archivo del servidor.
+    http_headers:
+      X-API-Key:
+        files:
+          - /etc/prometheus/secretos/api_key
+    static_configs:
+      - targets: ["backend:8080"]
+
+  - job_name: prometheus
+    static_configs:
+      - targets: ["localhost:9090"]

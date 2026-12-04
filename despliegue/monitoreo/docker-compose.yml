@@ -1,0 +1,53 @@
+# Monitoreo de la API: Prometheus recoge las métricas del backend y Grafana las muestra.
+# Es independiente del Compose del backend y del workflow de despliegue. Requiere que el backend ya esté corriendo,
+# porque se une a su red (proyecto "inventario"). Ver README, sección "Monitoreo con Prometheus y Grafana".
+name: inventario-monitoreo
+
+services:
+  prometheus:
+    image: prom/prometheus:v3.5.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      # Llave de la API (consumidor "prometheus"); se crea en el servidor y no se versiona.
+      - ./secretos/prometheus_api_key:/etc/prometheus/secretos/api_key:ro
+      - prometheus-datos:/prometheus
+    ports:
+      # Solo local al servidor: Prometheus no tiene autenticación, así que no se publica a Internet.
+      - "127.0.0.1:${PROMETHEUS_PUERTO:-9090}:9090"
+    mem_limit: 256m
+    networks:
+      - inventario-red
+
+  grafana:
+    image: grafana/grafana-oss:11.6.0
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?defina GRAFANA_ADMIN_PASSWORD en despliegue/monitoreo/.env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-datos:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+    mem_limit: 256m
+    networks:
+      - inventario-red
+
+networks:
+  inventario-red:
+    external: true
+    name: inventario_inventario-red
+
+volumes:
+  prometheus-datos:
+  grafana-datos:

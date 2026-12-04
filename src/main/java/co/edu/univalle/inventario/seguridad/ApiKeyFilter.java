@@ -31,7 +31,10 @@ public class ApiKeyFilter extends OncePerRequestFilter {
     static final String MENSAJE_401 = "API Key ausente o inválida";
     static final String MENSAJE_429 = "Superó el límite de peticiones por minuto";
 
-    private static final List<String> RUTAS_PUBLICAS = List.of("/actuator/health", "/swagger-ui", "/v3/api-docs");
+    private static final List<String> RUTAS_PUBLICAS = List.of(
+            "/actuator/health", "/swagger-ui", "/v3/api-docs",
+            // Callback de Notificaciones: se autentica con la firma HMAC de la entrega, no con API Key.
+            "/webhooks/notificaciones");
 
     private final Map<String, String> llaves;
     private final LimitadorPeticiones limitador;

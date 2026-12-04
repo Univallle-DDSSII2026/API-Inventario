@@ -46,3 +46,6 @@ Thumbs.db
 
 # Im�genes Docker exportadas
 *.tar
+
+# Llave de Prometheus para leer las métricas (se crea en el servidor)
+despliegue/monitoreo/secretos/
