@@ -1,0 +1,19 @@
+# HTTPS para la API en EC2. Es independiente del Compose del backend y del workflow de despliegue: se instala una
+# sola vez en el servidor (ver README, sección "HTTPS y callback de Notificaciones").
+name: inventario-https
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # Red del host: así llega al backend en localhost:8080 y escucha directamente en los puertos 80 y 443.
+    network_mode: host
+    environment:
+      DOMINIO: ${DOMINIO:?defina DOMINIO, por ejemplo 16-59-140-107.sslip.io}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-datos:/data
+    mem_limit: 128m
+
+volumes:
+  caddy-datos:
