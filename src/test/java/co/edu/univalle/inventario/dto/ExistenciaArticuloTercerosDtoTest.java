@@ -21,7 +21,8 @@ class ExistenciaArticuloTercerosDtoTest {
 
         assertThat(fila).isEqualTo(new ExistenciaArticuloTercerosDto(
                 "AT-00001", "Piñón", "Repuesto", new BigDecimal("9223372036854775808"), "Normal"));
-        assertThat(articulo.getExistencias().equals(saldo)).isTrue();
+        assertThat(articulo.getExistencias()).isEqualByComparingTo(saldo);
+        assertThat(articulo.getExistencias().scale()).isEqualTo(saldo.scale());
     }
 
     @ParameterizedTest
@@ -40,6 +41,7 @@ class ExistenciaArticuloTercerosDtoTest {
         assertThat(fila.existencias().scale()).isZero();
         assertThat(fila.existencias()).isEqualByComparingTo(saldoMostrado);
         assertThat(fila.estadoExistencias()).isEqualTo(estado);
-        assertThat(articulo.getExistencias().equals(saldo)).isTrue();
+        assertThat(articulo.getExistencias()).isEqualByComparingTo(saldo);
+        assertThat(articulo.getExistencias().scale()).isEqualTo(saldo.scale());
     }
 }
