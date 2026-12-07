@@ -1,12 +1,15 @@
 package co.edu.univalle.inventario.repository;
 
-import co.edu.univalle.inventario.model.Articulo;
-import co.edu.univalle.inventario.model.TipoArticulo;
+import java.util.Collection;
+
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
+
+import co.edu.univalle.inventario.model.Articulo;
+import co.edu.univalle.inventario.model.TipoArticulo;
 
 /**
  * Repositorio de la consulta de existencias (DAO, Data Access Layer; HU_CUTIT_02).
@@ -27,7 +30,6 @@ public interface ExistenciasRepository extends Repository<Articulo, Long> {
                     + "OR LOWER(a.nombre) LIKE LOWER(CONCAT('%', :criterio, '%'))")
     Page<Articulo> buscar(@Param("criterio") String criterio, Pageable pageable);
 
-
     /**
      * Consulta un tipo de artículo, con búsqueda opcional por código exacto o nombre parcial.
      * @param tipo tipo de artículo solicitado
@@ -44,4 +46,18 @@ public interface ExistenciasRepository extends Repository<Articulo, Long> {
                     + "OR LOWER(a.nombre) LIKE LOWER(CONCAT('%', :criterio, '%')))")
     Page<Articulo> buscarPorTipo(@Param("tipo") TipoArticulo tipo, @Param("criterio") String criterio,
             Pageable pageable);
+
+    /**
+     * Consulta los artículos cuyas existencias son estrictamente menores que su umbral mínimo (HU_CUTIT_07),
+     * filtrados por los tipos indicados y ordenados por faltante descendente y nombre ascendente.
+     * @param tipos tipos de artículo a incluir (al menos uno)
+     * @param pageable página pedida
+     * @return la página de artículos en stock bajo
+     */
+    @Query(value = "SELECT a FROM Articulo a WHERE a.existencias < a.umbralMinimo "
+            + "AND a.tipo IN :tipos "
+            + "ORDER BY (a.umbralMinimo - a.existencias) DESC, LOWER(a.nombre) ASC, a.id ASC",
+            countQuery = "SELECT COUNT(a) FROM Articulo a WHERE a.existencias < a.umbralMinimo "
+                    + "AND a.tipo IN :tipos")
+    Page<Articulo> buscarEnStockBajo(@Param("tipos") Collection<TipoArticulo> tipos, Pageable pageable);
 }
