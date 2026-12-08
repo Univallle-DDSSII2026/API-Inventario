@@ -11,8 +11,10 @@ import co.edu.univalle.inventario.command.RegistrarIngresoCompraTercerosCommand;
 import co.edu.univalle.inventario.exception.ArticuloNoEncontradoException;
 import co.edu.univalle.inventario.exception.SolicitudInvalidaException;
 import co.edu.univalle.inventario.model.Articulo;
+import co.edu.univalle.inventario.model.EstadoExistencias;
 import co.edu.univalle.inventario.model.Movimiento;
 import co.edu.univalle.inventario.model.TipoArticulo;
+import co.edu.univalle.inventario.notificaciones.NotificadorStock;
 import co.edu.univalle.inventario.repository.ArticuloRepository;
 import co.edu.univalle.inventario.repository.MovimientoRepository;
 import co.edu.univalle.inventario.validator.ArticuloValidator;
@@ -33,6 +35,7 @@ class IngresoCompraTercerosServiceTest {
 
     private ArticuloRepository articuloRepository;
     private MovimientoRepository movimientoRepository;
+    private NotificadorStock notificador;
     private IngresoCompraTercerosService servicio;
     private String fechaHoy;
 
@@ -43,7 +46,8 @@ class IngresoCompraTercerosServiceTest {
         ArticuloValidator articuloValidator = new ArticuloValidator(articuloRepository);
         IngresoFabricacionValidator fabricacionValidator = new IngresoFabricacionValidator(articuloValidator);
         IngresoCompraTercerosValidator validator = new IngresoCompraTercerosValidator(fabricacionValidator);
-        servicio = new IngresoCompraTercerosService(articuloRepository, movimientoRepository, validator);
+        notificador = mock(NotificadorStock.class);
+        servicio = new IngresoCompraTercerosService(articuloRepository, movimientoRepository, validator, notificador);
         fechaHoy = LocalDate.now(ZoneId.of("America/Bogota")).format(FORMATO);
     }
 
@@ -75,6 +79,20 @@ class IngresoCompraTercerosServiceTest {
         assertThat(guardado.getCostoUnitario()).isEqualByComparingTo("850000.50");
         assertThat(guardado.getSolicitudId()).isNotNull();
         assertThat(guardado.getFechaRegistro()).isNotNull();
+    }
+
+    @Test
+    void deberia_avisar_la_reposicion_con_el_estado_que_tenia_antes_del_ingreso() {
+        Articulo articulo = Articulo.nuevo(TipoArticulo.ARTICULO_TERCEROS, "AT-00002", "Guadaña", null);
+        articulo.definirUmbral(new BigDecimal("10"));
+        articulo.incrementarExistencias(new BigDecimal("3"));
+        when(articuloRepository.findBloqueadoByCodigo("AT-00002")).thenReturn(Optional.of(articulo));
+
+        servicio.registrar(new RegistrarIngresoCompraTercerosCommand(
+                "AT-00002", "20", fechaHoy, "FAC-1", "Proveedor", "10000"));
+
+        verify(notificador).notificarReposicion(articulo, EstadoExistencias.STOCK_BAJO);
+        assertThat(articulo.estadoExistencias()).isEqualTo(EstadoExistencias.NORMAL);
     }
 
     @Test

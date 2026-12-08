@@ -10,8 +10,10 @@ import static org.mockito.Mockito.when;
 import co.edu.univalle.inventario.command.RegistrarIngresoFabricacionCommand;
 import co.edu.univalle.inventario.exception.ArticuloNoEncontradoException;
 import co.edu.univalle.inventario.model.Articulo;
+import co.edu.univalle.inventario.model.EstadoExistencias;
 import co.edu.univalle.inventario.model.Movimiento;
 import co.edu.univalle.inventario.model.TipoArticulo;
+import co.edu.univalle.inventario.notificaciones.NotificadorStock;
 import co.edu.univalle.inventario.repository.ArticuloRepository;
 import co.edu.univalle.inventario.repository.MovimientoRepository;
 import co.edu.univalle.inventario.validator.ArticuloValidator;
@@ -30,8 +32,9 @@ class IngresoFabricacionServiceTest {
 
     private final ArticuloRepository articulos = mock(ArticuloRepository.class);
     private final MovimientoRepository movimientos = mock(MovimientoRepository.class);
+    private final NotificadorStock notificador = mock(NotificadorStock.class);
     private final IngresoFabricacionService servicio = new IngresoFabricacionService(
-            articulos, movimientos, new IngresoFabricacionValidator(new ArticuloValidator(articulos)));
+            articulos, movimientos, new IngresoFabricacionValidator(new ArticuloValidator(articulos)), notificador);
 
     @Test
     void deberia_sumar_el_saldo_y_construir_el_mensaje_exacto() {
@@ -47,6 +50,19 @@ class IngresoFabricacionServiceTest {
         verify(movimientos).save(captor.capture());
         assertThat(captor.getValue().getArticulo()).isSameAs(articulo);
         assertThat(captor.getValue().getCantidad()).isEqualByComparingTo("2");
+    }
+
+    @Test
+    void deberia_avisar_la_reposicion_con_el_estado_que_tenia_antes_del_ingreso() {
+        Articulo articulo = Articulo.nuevo(TipoArticulo.PRODUCTO_TERMINADO, "PT-00002", "Cadena larga", null);
+        articulo.definirUmbral(new BigDecimal("10"));
+        articulo.incrementarExistencias(new BigDecimal("9"));
+        when(articulos.findBloqueadoByCodigo("PT-00002")).thenReturn(Optional.of(articulo));
+
+        servicio.registrar(comando("PT-00002"));
+
+        verify(notificador).notificarReposicion(articulo, EstadoExistencias.STOCK_BAJO);
+        assertThat(articulo.estadoExistencias()).isEqualTo(EstadoExistencias.NORMAL);
     }
 
     @Test

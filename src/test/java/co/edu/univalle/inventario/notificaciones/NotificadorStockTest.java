@@ -111,4 +111,51 @@ class NotificadorStockTest {
 
         verify(cliente).enviar(any());
     }
+
+    @Test
+    void deberia_enviar_repuesto_si_un_ingreso_saca_al_articulo_de_stock_bajo() {
+        notificador.notificarReposicion(articulo("40", "10"), EstadoExistencias.STOCK_BAJO);
+
+        NotificacionStock n = enviada();
+        assertThat(n.evento()).isEqualTo(EventoStock.REPUESTO);
+        assertThat(n.productoId()).isEqualTo("MP-00001");
+        assertThat(n.stockActual()).isEqualTo(40);
+        assertThat(n.stockMinimo()).isEqualTo(10);
+    }
+
+    @Test
+    void no_deberia_enviar_repuesto_si_el_articulo_ya_estaba_normal() {
+        notificador.notificarReposicion(articulo("40", "10"), EstadoExistencias.NORMAL);
+
+        verify(cliente, never()).enviar(any());
+    }
+
+    @Test
+    void no_deberia_enviar_repuesto_si_el_articulo_sigue_en_stock_bajo() {
+        notificador.notificarReposicion(articulo("4", "10"), EstadoExistencias.STOCK_BAJO);
+
+        verify(cliente, never()).enviar(any());
+    }
+
+    @Test
+    void deberia_enviar_repuesto_solo_despues_de_confirmar_la_transaccion() {
+        TransactionSynchronizationManager.initSynchronization();
+
+        notificador.notificarReposicion(articulo("40", "10"), EstadoExistencias.STOCK_BAJO);
+        verify(cliente, never()).enviar(any());
+
+        for (TransactionSynchronization sincronizacion : TransactionSynchronizationManager.getSynchronizations()) {
+            sincronizacion.afterCommit();
+        }
+        verify(cliente, times(1)).enviar(any());
+    }
+
+    @Test
+    void no_deberia_propagar_una_falla_inesperada_al_enviar_repuesto() {
+        when(cliente.enviar(any())).thenThrow(new IllegalStateException("falla"));
+
+        notificador.notificarReposicion(articulo("40", "10"), EstadoExistencias.STOCK_BAJO);
+
+        verify(cliente).enviar(any());
+    }
 }
