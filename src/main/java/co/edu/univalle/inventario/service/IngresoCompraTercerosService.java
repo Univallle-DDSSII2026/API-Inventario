@@ -3,7 +3,9 @@ package co.edu.univalle.inventario.service;
 import co.edu.univalle.inventario.command.RegistrarIngresoCompraTercerosCommand;
 import co.edu.univalle.inventario.exception.ArticuloNoEncontradoException;
 import co.edu.univalle.inventario.model.Articulo;
+import co.edu.univalle.inventario.model.EstadoExistencias;
 import co.edu.univalle.inventario.model.Movimiento;
+import co.edu.univalle.inventario.notificaciones.NotificadorStock;
 import co.edu.univalle.inventario.repository.ArticuloRepository;
 import co.edu.univalle.inventario.repository.MovimientoRepository;
 import co.edu.univalle.inventario.validator.IngresoCompraTercerosValidator;
@@ -26,6 +28,7 @@ public class IngresoCompraTercerosService {
     private final ArticuloRepository articuloRepository;
     private final MovimientoRepository movimientoRepository;
     private final IngresoCompraTercerosValidator validator;
+    private final NotificadorStock notificadorStock;
 
     /**
      * Valida y registra un ingreso por compra de artículos de terceros (HU_CUTIT_13).
@@ -52,9 +55,11 @@ public class IngresoCompraTercerosService {
         BigDecimal saldoResultante = articulo.getExistencias().add(cantidad);
         validator.validarRepresentabilidad(saldoResultante);
 
+        EstadoExistencias estadoAntes = articulo.estadoExistencias();
         movimientoRepository.save(Movimiento.ingresoCompra(
                 articulo, cantidad, fecha, numeroFactura, proveedor, costoUnitario));
         articulo.incrementarExistencias(cantidad);
+        notificadorStock.notificarReposicion(articulo, estadoAntes);
         return "Ingreso registrado: %s de %s – %s. Existencias actuales: %s".formatted(
                 cantidad.toPlainString(), codigo, articulo.getNombre(), formatearSaldo(saldoResultante));
     }

@@ -6,14 +6,17 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import co.edu.univalle.inventario.command.RegistrarIngresoCompraMateriasPrimasCommand;
 import co.edu.univalle.inventario.exception.ArticuloNoEncontradoException;
 import co.edu.univalle.inventario.exception.SolicitudInvalidaException;
 import co.edu.univalle.inventario.model.Articulo;
+import co.edu.univalle.inventario.model.EstadoExistencias;
 import co.edu.univalle.inventario.model.Movimiento;
 import co.edu.univalle.inventario.model.TipoArticulo;
+import co.edu.univalle.inventario.notificaciones.NotificadorStock;
 import co.edu.univalle.inventario.repository.ArticuloRepository;
 import co.edu.univalle.inventario.repository.MovimientoRepository;
 import co.edu.univalle.inventario.validator.ArticuloValidator;
@@ -35,6 +38,7 @@ class IngresoCompraMateriasPrimasServiceTest {
 
     private ArticuloRepository articuloRepository;
     private MovimientoRepository movimientoRepository;
+    private NotificadorStock notificador;
     private IngresoCompraMateriasPrimasService servicio;
     private String fechaHoy;
 
@@ -46,8 +50,9 @@ class IngresoCompraMateriasPrimasServiceTest {
         IngresoFabricacionValidator fabricacionValidator = new IngresoFabricacionValidator(articuloValidator);
         IngresoCompraTercerosValidator compraValidator = new IngresoCompraTercerosValidator(fabricacionValidator);
         IngresoCompraMateriasPrimasValidator validator = new IngresoCompraMateriasPrimasValidator(compraValidator);
+        notificador = mock(NotificadorStock.class);
         servicio = new IngresoCompraMateriasPrimasService(
-                articuloRepository, movimientoRepository, validator, compraValidator);
+                articuloRepository, movimientoRepository, validator, compraValidator, notificador);
         fechaHoy = LocalDate.now(ZoneId.of("America/Bogota")).format(FORMATO);
     }
 
@@ -95,6 +100,31 @@ class IngresoCompraMateriasPrimasServiceTest {
         assertThat(mensaje)
                 .isEqualTo("Ingreso registrado: 6 de MP-00003 – Tornillos. Existencias actuales: 100");
         assertThat(articulo.getExistencias()).isEqualByComparingTo("100");
+    }
+
+    @Test
+    void deberia_avisar_la_reposicion_con_el_estado_que_tenia_antes_del_ingreso() {
+        Articulo articulo = Articulo.nuevo(TipoArticulo.MATERIA_PRIMA, "MP-00004", "Acero rolado", null, "kg");
+        articulo.definirUmbral(new BigDecimal("12.5"));
+        articulo.incrementarExistencias(new BigDecimal("0.25"));
+        when(articuloRepository.findBloqueadoByCodigo("MP-00004")).thenReturn(Optional.of(articulo));
+
+        servicio.registrar(new RegistrarIngresoCompraMateriasPrimasCommand(
+                "MP-00004", "20", fechaHoy, "FAC-1", "Proveedor", "10000"));
+
+        verify(notificador).notificarReposicion(articulo, EstadoExistencias.STOCK_BAJO);
+        assertThat(articulo.estadoExistencias()).isEqualTo(EstadoExistencias.NORMAL);
+    }
+
+    @Test
+    void no_deberia_avisar_nada_si_el_ingreso_se_rechaza() {
+        when(articuloRepository.findBloqueadoByCodigo("MP-99999")).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> servicio.registrar(new RegistrarIngresoCompraMateriasPrimasCommand(
+                "MP-99999", "2", fechaHoy, "FAC-1", "Proveedor", "10000")))
+                .isInstanceOf(ArticuloNoEncontradoException.class);
+
+        verifyNoInteractions(notificador);
     }
 
     @Test

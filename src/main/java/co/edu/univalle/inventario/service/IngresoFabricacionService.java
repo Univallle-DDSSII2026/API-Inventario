@@ -3,7 +3,9 @@ package co.edu.univalle.inventario.service;
 import co.edu.univalle.inventario.command.RegistrarIngresoFabricacionCommand;
 import co.edu.univalle.inventario.exception.ArticuloNoEncontradoException;
 import co.edu.univalle.inventario.model.Articulo;
+import co.edu.univalle.inventario.model.EstadoExistencias;
 import co.edu.univalle.inventario.model.Movimiento;
+import co.edu.univalle.inventario.notificaciones.NotificadorStock;
 import co.edu.univalle.inventario.repository.ArticuloRepository;
 import co.edu.univalle.inventario.repository.MovimientoRepository;
 import co.edu.univalle.inventario.validator.IngresoFabricacionValidator;
@@ -24,6 +26,7 @@ public class IngresoFabricacionService {
     private final ArticuloRepository articuloRepository;
     private final MovimientoRepository movimientoRepository;
     private final IngresoFabricacionValidator validator;
+    private final NotificadorStock notificadorStock;
 
     /**
      * Valida y registra un ingreso de unidades fabricadas.
@@ -44,8 +47,10 @@ public class IngresoFabricacionService {
         BigDecimal saldoResultante = articulo.getExistencias().add(cantidad);
         validator.validarRepresentabilidad(saldoResultante);
 
+        EstadoExistencias estadoAntes = articulo.estadoExistencias();
         movimientoRepository.save(Movimiento.ingresoFabricacion(articulo, cantidad, fecha, referencia));
         articulo.incrementarExistencias(cantidad);
+        notificadorStock.notificarReposicion(articulo, estadoAntes);
         return "Ingreso registrado: %s de %s – %s. Existencias actuales: %s".formatted(
                 cantidad.toPlainString(), codigo, articulo.getNombre(),
                 formatearSaldo(saldoResultante));
