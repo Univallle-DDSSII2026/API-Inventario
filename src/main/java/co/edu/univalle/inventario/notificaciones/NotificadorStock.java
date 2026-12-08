@@ -69,6 +69,24 @@ public class NotificadorStock {
         despuesDeConfirmar(() -> ejecutor.execute(() -> enviarSinFallar(notificacion)));
     }
 
+    /**
+     * Reporta que un artículo salió de "Stock bajo" por un ingreso o un cambio de umbral: envía {@code REPUESTO} para
+     * que Notificaciones cierre la alerta activa y pueda crear otra cuando el artículo vuelva a quedar bajo. Si el
+     * artículo no estaba en stock bajo, o sigue estándolo, no envía nada. El envío ocurre después de confirmar la
+     * transacción y en otro hilo, así que no demora ni deshace el movimiento si Notificaciones falla.
+     *
+     * @param articulo artículo con las existencias y el umbral ya actualizados
+     * @param estadoAnterior estado de existencias antes del ingreso o del cambio de umbral
+     */
+    public void notificarReposicion(Articulo articulo, EstadoExistencias estadoAnterior) {
+        if (estadoAnterior != EstadoExistencias.STOCK_BAJO
+                || articulo.estadoExistencias() != EstadoExistencias.NORMAL) {
+            return;
+        }
+        NotificacionStock notificacion = NotificacionStock.desde(articulo, EventoStock.REPUESTO);
+        despuesDeConfirmar(() -> ejecutor.execute(() -> enviarSinFallar(notificacion)));
+    }
+
     private void enviarSinFallar(NotificacionStock notificacion) {
         try {
             cliente.enviar(notificacion);

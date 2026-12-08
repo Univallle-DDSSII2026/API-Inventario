@@ -3,7 +3,9 @@ package co.edu.univalle.inventario.service;
 import co.edu.univalle.inventario.command.RegistrarIngresoCompraMateriasPrimasCommand;
 import co.edu.univalle.inventario.exception.ArticuloNoEncontradoException;
 import co.edu.univalle.inventario.model.Articulo;
+import co.edu.univalle.inventario.model.EstadoExistencias;
 import co.edu.univalle.inventario.model.Movimiento;
+import co.edu.univalle.inventario.notificaciones.NotificadorStock;
 import co.edu.univalle.inventario.repository.ArticuloRepository;
 import co.edu.univalle.inventario.repository.MovimientoRepository;
 import co.edu.univalle.inventario.validator.IngresoCompraMateriasPrimasValidator;
@@ -28,6 +30,7 @@ public class IngresoCompraMateriasPrimasService {
     private final MovimientoRepository movimientoRepository;
     private final IngresoCompraMateriasPrimasValidator validator;
     private final IngresoCompraTercerosValidator compraValidator;
+    private final NotificadorStock notificadorStock;
 
     /**
      * Valida y registra un ingreso por compra de materias primas (HU_CUTIT_15).
@@ -54,9 +57,11 @@ public class IngresoCompraMateriasPrimasService {
         BigDecimal saldoResultante = articulo.getExistencias().add(cantidad);
         compraValidator.validarRepresentabilidad(saldoResultante);
 
+        EstadoExistencias estadoAntes = articulo.estadoExistencias();
         movimientoRepository.save(Movimiento.ingresoCompra(
                 articulo, cantidad, fecha, numeroFactura, proveedor, costoUnitario));
         articulo.incrementarExistencias(cantidad);
+        notificadorStock.notificarReposicion(articulo, estadoAntes);
         return "Ingreso registrado: %s de %s – %s. Existencias actuales: %s".formatted(
                 cantidad.toPlainString(), codigo, articulo.getNombre(), formatearSaldo(saldoResultante));
     }

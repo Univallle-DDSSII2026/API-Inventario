@@ -130,15 +130,20 @@ El CI exige una cobertura de líneas de al menos 80 %.
 
 ## Integración con Notificaciones (alertas de stock)
 
-El paquete `co.edu.univalle.inventario.notificaciones` envía a la API de Notificaciones (equipo 5) un aviso cuando un artículo queda en stock bajo o vuelve a la normalidad. Quien implemente una HU que cambie existencias (movimientos, ajustes, producción) solo debe llamar a `NotificadorStock`:
+El paquete `co.edu.univalle.inventario.notificaciones` envía a la API de Notificaciones (equipo 5) un aviso cuando un artículo queda en stock bajo y otro cuando vuelve a la normalidad. Hay dos puntos de entrada:
+
+- **Salidas** (`NotificadorSalidaStockBajo`, HU_CUTIT_17): si la salida pasa al artículo de Normal a Stock bajo se guarda una notificación y se envía `DETECTADA`, con reintentos.
+- **Ingresos y cambio de umbral** (`NotificadorStock.notificarReposicion`): si el artículo estaba en stock bajo y ya no, se envía `REPUESTO`. Lo llaman los tres ingresos (compra de materias primas, compra de terceros y fabricación) y `ArticuloService.definirUmbral`. Sin `REPUESTO`, Notificaciones sigue viendo la alerta anterior como activa y descarta una nueva `DETECTADA` del mismo artículo.
+
+Quien implemente una HU que aumente las existencias o cambie el umbral solo debe llamar a `notificarReposicion` con el estado de antes:
 
 ```java
 EstadoExistencias antes = articulo.estadoExistencias();
 // ... registrar el movimiento y actualizar las existencias ...
-notificadorStock.notificarCambio(articulo, antes);
+notificadorStock.notificarReposicion(articulo, antes);
 ```
 
-- Si el artículo queda en stock bajo se envía `DETECTADA`; si estaba en stock bajo y ya no, `REPUESTO`; en otro caso no se envía nada.
+- `notificarReposicion` solo envía algo si el artículo estaba en stock bajo y ahora está normal; en otro caso no hace nada. El `REPUESTO` no se reintenta: si falla queda un error en el log.
 - El envío ocurre después de confirmar la transacción y en otro hilo. Si Notificaciones falla o tarda, el movimiento no se afecta; solo queda un registro en el log.
 - Tipos: `PRODUCTO_TERMINADO` se reporta como `STOCK_BAJO_PRODUCTO`; `MATERIA_PRIMA` y `ARTICULO_TERCEROS`, como `STOCK_BAJO_INSUMO`.
 - El contrato pide enteros, así que las existencias y el umbral se redondean hacia abajo y el nombre se corta a 100 caracteres.

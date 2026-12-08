@@ -8,7 +8,9 @@ import co.edu.univalle.inventario.exception.ArticuloNoEncontradoException;
 import co.edu.univalle.inventario.exception.NombreDuplicadoException;
 import co.edu.univalle.inventario.model.Articulo;
 import co.edu.univalle.inventario.model.Consecutivo;
+import co.edu.univalle.inventario.model.EstadoExistencias;
 import co.edu.univalle.inventario.model.TipoArticulo;
+import co.edu.univalle.inventario.notificaciones.NotificadorStock;
 import co.edu.univalle.inventario.repository.ArticuloRepository;
 import co.edu.univalle.inventario.repository.ConsecutivoRepository;
 import co.edu.univalle.inventario.validator.ArticuloValidator;
@@ -28,6 +30,7 @@ public class ArticuloService {
     private final ArticuloRepository articuloRepository;
     private final ConsecutivoRepository consecutivoRepository;
     private final ArticuloValidator articuloValidator;
+    private final NotificadorStock notificadorStock;
 
     /**
      * Consulta un artículo por su código.
@@ -81,7 +84,8 @@ public class ArticuloService {
 
     /**
      * Define el Umbral mínimo de un artículo (HU_CUTIT_06): valida los campos obligatorios, el formato del código,
-     * que el artículo exista y el valor del umbral según su tipo y unidad de medida; luego reemplaza el umbral.
+     * que el artículo exista y el valor del umbral según su tipo y unidad de medida; luego reemplaza el umbral. Si el
+     * nuevo umbral saca al artículo de "Stock bajo", avisa la reposición a Notificaciones.
      * @param command código de la ruta y Umbral mínimo recibido
      * @return el artículo con el nuevo Umbral mínimo
      * @throws co.edu.univalle.inventario.exception.SolicitudInvalidaException si algún criterio 2 a 4 no se cumple
@@ -94,8 +98,12 @@ public class ArticuloService {
         articuloValidator.validarFormatoCodigo(codigo);
         Articulo articulo = articuloRepository.findBloqueadoByCodigo(codigo)
                 .orElseThrow(() -> new ArticuloNoEncontradoException(codigo));
+        EstadoExistencias estadoAntes = articulo.estadoExistencias();
         articulo.definirUmbral(articuloValidator.validarUmbral(articulo, command.umbralMinimo()));
-        return articuloRepository.saveAndFlush(articulo);
+        Articulo guardado = articuloRepository.saveAndFlush(articulo);
+        // Si el nuevo umbral saca al artículo de "Stock bajo", se avisa la reposición.
+        notificadorStock.notificarReposicion(guardado, estadoAntes);
+        return guardado;
     }
 
     /**
