@@ -18,7 +18,9 @@ import co.edu.univalle.inventario.command.RegistrarSalidaFabricacionCommand;
 import co.edu.univalle.inventario.command.RegistrarSalidaFabricacionCommand.LineaSalidaFabricacion;
 import co.edu.univalle.inventario.exception.SolicitudInvalidaException;
 import co.edu.univalle.inventario.model.Articulo;
+import co.edu.univalle.inventario.model.EstadoExistencias;
 import co.edu.univalle.inventario.model.Movimiento;
+import co.edu.univalle.inventario.notificaciones.NotificadorSalidaStockBajo;
 import co.edu.univalle.inventario.repository.ArticuloRepository;
 import co.edu.univalle.inventario.repository.MovimientoRepository;
 import co.edu.univalle.inventario.validator.SalidaFabricacionValidator;
@@ -39,6 +41,7 @@ public class SalidaFabricacionService {
     private final ArticuloRepository articuloRepository;
     private final MovimientoRepository movimientoRepository;
     private final SalidaFabricacionValidator validator;
+    private final NotificadorSalidaStockBajo notificador;
 
     /**
      * Valida la cabecera y procesa línea por línea la salida de insumos solicitada.
@@ -64,9 +67,13 @@ public class SalidaFabricacionService {
             try {
                 LineaValidada validada = validarLinea(indice + 1, lineas.get(indice), articulos,
                         primeraLineaPorCodigo);
-                movimientoRepository.save(Movimiento.salidaFabricacion(
-                        validada.articulo(), validada.cantidad(), fecha, referencia, solicitudId));
+                Movimiento salida = Movimiento.salidaFabricacion(
+                        validada.articulo(), validada.cantidad(), fecha, referencia, solicitudId);
+                EstadoExistencias estadoAntes = validada.articulo().estadoExistencias();
+                movimientoRepository.save(salida);
                 validada.articulo().decrementarExistencias(validada.cantidad());
+                // HU_CUTIT_17: avisa al supervisor si esta salida dejó el artículo en "Stock bajo".
+                notificador.salidaRegistrada(validada.articulo(), estadoAntes, salida);
                 aceptadas++;
             } catch (SolicitudInvalidaException excepcion) {
                 rechazadas.add(excepcion.getMessage());

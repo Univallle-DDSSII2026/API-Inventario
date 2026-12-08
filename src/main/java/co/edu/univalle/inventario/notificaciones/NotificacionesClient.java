@@ -44,9 +44,20 @@ public class NotificacionesClient {
      * @return qué pasó con el envío
      */
     public ResultadoEnvio enviar(NotificacionStock notificacion) {
+        return enviarCuerpo(notificacion.aJson(), notificacion.evento() + " de " + notificacion.productoId());
+    }
+
+    /**
+     * Envía a POST /notificaciones un cuerpo JSON ya armado. Lo usa el reintento de HU_CUTIT_17, que reenvía el
+     * cuerpo guardado en la notificación para que los datos sean los de la salida y no los actuales del artículo.
+     *
+     * @param cuerpoJson cuerpo de la solicitud, con los seis campos del contrato
+     * @param descripcion texto corto para el log (por ejemplo, "DETECTADA de MP-00001")
+     * @return qué pasó con el envío
+     */
+    public ResultadoEnvio enviarCuerpo(String cuerpoJson, String descripcion) {
         if (!propiedades.activo()) {
-            LOG.debug("Notificaciones no está configurada: se omite {} de {}", notificacion.evento(),
-                    notificacion.productoId());
+            LOG.debug("Notificaciones no está configurada: se omite {}", descripcion);
             return ResultadoEnvio.DESACTIVADA;
         }
         try {
@@ -54,35 +65,31 @@ public class NotificacionesClient {
                     .timeout(Duration.ofSeconds(Math.max(1, propiedades.timeoutSegundos())))
                     .header("Content-Type", "application/json")
                     .header(CABECERA_LLAVE, propiedades.apiKey())
-                    .POST(HttpRequest.BodyPublishers.ofString(notificacion.aJson()))
+                    .POST(HttpRequest.BodyPublishers.ofString(cuerpoJson))
                     .build();
             HttpResponse<String> respuesta = http.send(solicitud, HttpResponse.BodyHandlers.ofString());
-            return interpretar(notificacion, respuesta.statusCode());
+            return interpretar(descripcion, respuesta.statusCode());
         } catch (IOException | IllegalArgumentException e) {
-            LOG.warn("No se pudo enviar {} de {} a Notificaciones: {}", notificacion.evento(),
-                    notificacion.productoId(), e.toString());
+            LOG.warn("No se pudo enviar {} a Notificaciones: {}", descripcion, e.toString());
             return ResultadoEnvio.FALLIDA;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            LOG.warn("Se interrumpió el envío de {} de {} a Notificaciones", notificacion.evento(),
-                    notificacion.productoId());
+            LOG.warn("Se interrumpió el envío de {} a Notificaciones", descripcion);
             return ResultadoEnvio.FALLIDA;
         }
     }
 
-    private ResultadoEnvio interpretar(NotificacionStock notificacion, int estado) {
+    private ResultadoEnvio interpretar(String descripcion, int estado) {
         if (estado == 200 || estado == 201) {
-            LOG.info("Notificaciones recibió {} de {} (HTTP {})", notificacion.evento(),
-                    notificacion.productoId(), estado);
+            LOG.info("Notificaciones recibió {} (HTTP {})", descripcion, estado);
             return ResultadoEnvio.ENVIADA;
         }
         if (estado >= 400 && estado < 500) {
-            LOG.error("Notificaciones rechazó {} de {} con HTTP {}: revise la llave, el rol y los datos",
-                    notificacion.evento(), notificacion.productoId(), estado);
+            LOG.error("Notificaciones rechazó {} con HTTP {}: revise la llave, el rol y los datos", descripcion,
+                    estado);
             return ResultadoEnvio.RECHAZADA;
         }
-        LOG.warn("Notificaciones respondió HTTP {} a {} de {}", estado, notificacion.evento(),
-                notificacion.productoId());
+        LOG.warn("Notificaciones respondió HTTP {} a {}", estado, descripcion);
         return ResultadoEnvio.FALLIDA;
     }
 
