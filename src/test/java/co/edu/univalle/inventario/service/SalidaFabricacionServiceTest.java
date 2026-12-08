@@ -3,6 +3,7 @@ package co.edu.univalle.inventario.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,8 +15,10 @@ import co.edu.univalle.inventario.command.RegistrarSalidaFabricacionCommand;
 import co.edu.univalle.inventario.command.RegistrarSalidaFabricacionCommand.LineaSalidaFabricacion;
 import co.edu.univalle.inventario.exception.SolicitudInvalidaException;
 import co.edu.univalle.inventario.model.Articulo;
+import co.edu.univalle.inventario.model.EstadoExistencias;
 import co.edu.univalle.inventario.model.Movimiento;
 import co.edu.univalle.inventario.model.TipoArticulo;
+import co.edu.univalle.inventario.notificaciones.NotificadorSalidaStockBajo;
 import co.edu.univalle.inventario.repository.ArticuloRepository;
 import co.edu.univalle.inventario.repository.MovimientoRepository;
 import co.edu.univalle.inventario.service.SalidaFabricacionService.ResultadoSalidaFabricacion;
@@ -51,6 +54,9 @@ class SalidaFabricacionServiceTest {
     @Mock
     private MovimientoRepository movimientoRepository;
 
+    @Mock
+    private NotificadorSalidaStockBajo notificador;
+
     private SalidaFabricacionService service;
     private String fechaHoy;
 
@@ -61,7 +67,7 @@ class SalidaFabricacionServiceTest {
         SalidaFabricacionValidator validator = new SalidaFabricacionValidator(ingresoValidator,
                 new IngresoCompraMateriasPrimasValidator(new IngresoCompraTercerosValidator(ingresoValidator)),
                 new SalidaPedidoProductosTerminadosValidator(ingresoValidator));
-        service = new SalidaFabricacionService(articuloRepository, movimientoRepository, validator);
+        service = new SalidaFabricacionService(articuloRepository, movimientoRepository, validator, notificador);
         fechaHoy = LocalDate.now(ZoneId.of("America/Bogota")).format(FORMATO_FECHA);
     }
 
@@ -159,6 +165,35 @@ class SalidaFabricacionServiceTest {
                 .hasMessage("El campo Referencia de fabricación es obligatorio");
 
         verifyNoInteractions(articuloRepository, movimientoRepository);
+    }
+
+    @Test
+    void deberia_informar_al_notificador_el_estado_anterior_de_cada_linea_registrada() {
+        Articulo materiaPrima = crearArticulo(TipoArticulo.MATERIA_PRIMA, "MP-00001", "Acero", "20");
+        materiaPrima.definirUmbral(new BigDecimal("10"));
+        Articulo terceros = crearArticulo(TipoArticulo.ARTICULO_TERCEROS, "AT-00001", "Motosierra", "5");
+        terceros.definirUmbral(new BigDecimal("8"));
+        when(articuloRepository.findBloqueadoByCodigo("MP-00001")).thenReturn(Optional.of(materiaPrima));
+        when(articuloRepository.findBloqueadoByCodigo("AT-00001")).thenReturn(Optional.of(terceros));
+
+        service.registrar(new RegistrarSalidaFabricacionCommand("OF-2026-02", fechaHoy,
+                List.of(new LineaSalidaFabricacion("MP-00001", "12.5"), new LineaSalidaFabricacion("AT-00001", "1"))));
+
+        // MP-00001 estaba Normal (20 >= 10) y quedó en 7,5; AT-00001 ya estaba en Stock bajo (5 < 8).
+        verify(notificador).salidaRegistrada(eq(materiaPrima), eq(EstadoExistencias.NORMAL), any(Movimiento.class));
+        verify(notificador).salidaRegistrada(eq(terceros), eq(EstadoExistencias.STOCK_BAJO), any(Movimiento.class));
+        assertThat(materiaPrima.estadoExistencias()).isEqualTo(EstadoExistencias.STOCK_BAJO);
+    }
+
+    @Test
+    void no_deberia_informar_al_notificador_si_la_linea_se_rechaza() {
+        RegistrarSalidaFabricacionCommand comando = new RegistrarSalidaFabricacionCommand("OF-2026-03", fechaHoy,
+                List.of(new LineaSalidaFabricacion("MP-99999", "1")));
+
+        ResultadoSalidaFabricacion resultado = service.registrar(comando);
+
+        assertThat(resultado.aceptadas()).isZero();
+        verifyNoInteractions(notificador);
     }
 
     private Articulo crearArticulo(TipoArticulo tipo, String codigo, String nombre, String existencias) {
