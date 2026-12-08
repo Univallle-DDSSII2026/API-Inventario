@@ -62,7 +62,8 @@ public record NotificacionStock(String tipo, EventoStock evento, String producto
                 + ",\"stockActual\":" + stockActual + ",\"stockMinimo\":" + stockMinimo + "}";
     }
 
-    private static String texto(String valor) {
+    /** Convierte un texto en un literal JSON entre comillas, con los caracteres especiales escapados. */
+    static String texto(String valor) {
         StringBuilder json = new StringBuilder("\"");
         for (char c : valor.toCharArray()) {
             if (c == '"') {

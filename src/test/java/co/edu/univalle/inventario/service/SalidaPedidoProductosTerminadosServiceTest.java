@@ -3,6 +3,7 @@ package co.edu.univalle.inventario.service;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -14,8 +15,10 @@ import co.edu.univalle.inventario.command.RegistrarSalidaPedidoCommand;
 import co.edu.univalle.inventario.command.RegistrarSalidaPedidoCommand.LineaSalidaPedido;
 import co.edu.univalle.inventario.exception.SolicitudInvalidaException;
 import co.edu.univalle.inventario.model.Articulo;
+import co.edu.univalle.inventario.model.EstadoExistencias;
 import co.edu.univalle.inventario.model.Movimiento;
 import co.edu.univalle.inventario.model.TipoArticulo;
+import co.edu.univalle.inventario.notificaciones.NotificadorSalidaStockBajo;
 import co.edu.univalle.inventario.repository.ArticuloRepository;
 import co.edu.univalle.inventario.repository.MovimientoRepository;
 import co.edu.univalle.inventario.service.SalidaPedidoProductosTerminadosService.ResultadoSalidaPedido;
@@ -48,6 +51,9 @@ class SalidaPedidoProductosTerminadosServiceTest {
     @Mock
     private MovimientoRepository movimientoRepository;
 
+    @Mock
+    private NotificadorSalidaStockBajo notificador;
+
     private SalidaPedidoProductosTerminadosService service;
     private String fechaHoy;
 
@@ -57,7 +63,8 @@ class SalidaPedidoProductosTerminadosServiceTest {
             new ArticuloValidator(articuloRepository));
         SalidaPedidoProductosTerminadosValidator validator =
                 new SalidaPedidoProductosTerminadosValidator(ingresoValidator);
-        service = new SalidaPedidoProductosTerminadosService(articuloRepository, movimientoRepository, validator);
+        service = new SalidaPedidoProductosTerminadosService(articuloRepository, movimientoRepository, validator,
+                notificador);
         fechaHoy = LocalDate.now(ZoneId.of("America/Bogota")).format(FORMATO_FECHA);
     }
 
@@ -186,6 +193,35 @@ class SalidaPedidoProductosTerminadosServiceTest {
                 "Línea 2: el artículo AT-00001 ya está en la línea 1");
         assertThat(at.getExistencias()).isEqualByComparingTo("10");
         verifyNoInteractions(movimientoRepository);
+    }
+
+    @Test
+    void deberia_informar_al_notificador_el_estado_anterior_de_cada_linea_registrada() {
+        Articulo pt1 = crearArticulo(TipoArticulo.PRODUCTO_TERMINADO, "PT-00001", "Cadena", "10");
+        pt1.definirUmbral(new BigDecimal("5"));
+        Articulo pt2 = crearArticulo(TipoArticulo.PRODUCTO_TERMINADO, "PT-00002", "Cuchilla", "3");
+        pt2.definirUmbral(new BigDecimal("5"));
+        when(articuloRepository.findBloqueadoByCodigo("PT-00001")).thenReturn(Optional.of(pt1));
+        when(articuloRepository.findBloqueadoByCodigo("PT-00002")).thenReturn(Optional.of(pt2));
+
+        service.registrar(new RegistrarSalidaPedidoCommand("PED-2026-02", fechaHoy,
+                List.of(new LineaSalidaPedido("PT-00001", "6"), new LineaSalidaPedido("PT-00002", "1"))));
+
+        // PT-00001 estaba Normal (10 >= 5) y quedó en 4; PT-00002 ya estaba en Stock bajo (3 < 5).
+        verify(notificador).salidaRegistrada(eq(pt1), eq(EstadoExistencias.NORMAL), any(Movimiento.class));
+        verify(notificador).salidaRegistrada(eq(pt2), eq(EstadoExistencias.STOCK_BAJO), any(Movimiento.class));
+        assertThat(pt1.estadoExistencias()).isEqualTo(EstadoExistencias.STOCK_BAJO);
+    }
+
+    @Test
+    void no_deberia_informar_al_notificador_si_la_linea_se_rechaza() {
+        RegistrarSalidaPedidoCommand comando = new RegistrarSalidaPedidoCommand("PED-2026-03", fechaHoy,
+                List.of(new LineaSalidaPedido("PT-99999", "1")));
+
+        ResultadoSalidaPedido resultado = service.registrar(comando);
+
+        assertThat(resultado.aceptadas()).isZero();
+        verifyNoInteractions(notificador);
     }
 
     private Articulo crearArticulo(TipoArticulo tipo, String codigo, String nombre, String existencias) {
