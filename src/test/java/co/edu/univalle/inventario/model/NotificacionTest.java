@@ -14,7 +14,7 @@ class NotificacionTest {
     private static final Instant T0 = Instant.parse("2026-12-07T10:00:00Z");
 
     private static Notificacion nueva() {
-        return Notificacion.pendiente(null, "{\"mensaje\":\"x\"}", "{\"tipo\":\"STOCK_BAJO_INSUMO\"}", T0);
+        return Notificacion.nueva(null, "{\"mensaje\":\"x\"}", "{\"tipo\":\"STOCK_BAJO_INSUMO\"}", T0);
     }
 
     @Test

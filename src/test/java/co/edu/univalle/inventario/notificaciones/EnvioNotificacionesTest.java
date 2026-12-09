@@ -42,7 +42,7 @@ class EnvioNotificacionesTest {
 
     @BeforeEach
     void preparar() {
-        notificacion = Notificacion.pendiente(null, "{}", CUERPO, T0);
+        notificacion = Notificacion.nueva(null, "{}", CUERPO, T0);
         ReflectionTestUtils.setField(notificacion, "id", 1L);
         when(repositorio.findById(1L)).thenReturn(Optional.of(notificacion));
     }
@@ -189,7 +189,7 @@ class EnvioNotificacionesTest {
 
     @Test
     void deberia_seguir_con_las_demas_si_una_notificacion_falla_de_forma_inesperada() {
-        Notificacion otra = Notificacion.pendiente(null, "{}", CUERPO, T0);
+        Notificacion otra = Notificacion.nueva(null, "{}", CUERPO, T0);
         ReflectionTestUtils.setField(otra, "id", 2L);
         when(repositorio.findIdsPendientesDesde(any())).thenReturn(List.of(5L, 2L));
         when(repositorio.findById(5L)).thenThrow(new IllegalStateException("base caída"));

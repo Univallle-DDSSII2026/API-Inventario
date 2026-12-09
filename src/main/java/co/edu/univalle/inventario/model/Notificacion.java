@@ -74,7 +74,7 @@ public class Notificacion {
      * @param ahora fecha y hora de creación
      * @return la notificación lista para guardar
      */
-    public static Notificacion pendiente(Articulo articulo, String contenido, String cuerpoEnvio, Instant ahora) {
+    public static Notificacion nueva(Articulo articulo, String contenido, String cuerpoEnvio, Instant ahora) {
         Notificacion notificacion = new Notificacion();
         notificacion.articulo = articulo;
         notificacion.estado = PENDIENTE;
