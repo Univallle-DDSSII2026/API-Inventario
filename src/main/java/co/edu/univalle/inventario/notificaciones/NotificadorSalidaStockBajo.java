@@ -75,7 +75,7 @@ public class NotificadorSalidaStockBajo {
         }
         ContenidoStockBajo contenido = ContenidoStockBajo.desde(articulo, salida);
         String cuerpoEnvio = NotificacionStock.desde(articulo, EventoStock.DETECTADA).aJson();
-        Notificacion notificacion = Notificacion.pendiente(articulo, contenido.aJson(), cuerpoEnvio, Instant.now());
+        Notificacion notificacion = Notificacion.nueva(articulo, contenido.aJson(), cuerpoEnvio, Instant.now());
         repositorio.save(notificacion);
         despuesDeConfirmar(() -> ejecutor.execute(() -> primerEnvio(notificacion.getId())));
     }
