@@ -1,132 +1,88 @@
-\# API de Inventario (Equipo 5)
+# API de Inventario (Equipo 5)
 
+API REST del módulo de Inventario de la plataforma de automatización de la cadena de suministro de Cutit Saws Ltd. — Desarrollo de Software II, Universidad del Valle (grupo 3743).
 
+Estado: **Sprint 3**. Registra y consulta artículos (materias primas, productos terminados y artículos de terceros), controla sus existencias con ingresos y salidas, avisa a Notificaciones (Equipo 5) cuando un artículo queda en stock bajo o se repone, y se despliega de forma continua en AWS EC2 con monitoreo en Prometheus y Grafana.
 
-Arquetipo básico del Sprint 0 — Desarrollo de Software II, Universidad del Valle.
+## Tecnologías
 
+- Java 21 y Spring Boot 4.1.2
+- Spring Data JPA (Hibernate) y PostgreSQL 17
+- Flyway (migraciones V1 a V7)
+- Gradle (wrapper incluido)
+- Pruebas con JUnit 5 y Testcontainers (75 clases y 476 métodos de prueba)
+- Cobertura con JaCoCo, estilo con Checkstyle y análisis con SonarCloud
+- Docker, Docker Compose, Caddy (HTTPS), Prometheus y Grafana
+- CI y CD con GitHub Actions
 
+## Estructura
 
-Es una versión inicial que recorre todas las capas con un único caso: \*\*consultar un artículo por su código\*\*.
-
-
-
-\## Tecnologías
-
-
-
-\- Java 21 y Spring Boot 4.1.2
-
-\- Spring Data JPA (Hibernate) y PostgreSQL 17
-
-\- Flyway (migraciones de la base de datos)
-
-\- Gradle (wrapper incluido)
-
-\- Pruebas con JUnit 5 y Testcontainers
-
-\- Cobertura con JaCoCo, estilo con Checkstyle y análisis con SonarCloud
-
-
-
-\## Estructura
-
-
-
-| Capa (DAS) | Paquete | Clase |
-
+| Capa (DAS) | Paquete | Contenido |
 |---|---|---|
+| Vista | `controller`, `dto`, `exception` | 13 controladores, DTO (records) y `GlobalExceptionHandler` |
+| Lógica | `service`, `validator`, `command` | Casos de uso, reglas de negocio y datos de entrada |
+| Lógica / utilidades | `notificaciones` | Cliente de Notificaciones, envío con reintentos y callback firmado |
+| Acceso a datos | `repository`, `model` | Repositorios y entidades (`Articulo`, `Movimiento`, `Consecutivo`, `Notificacion`) |
+| Utilidades | `config`, `seguridad` | OpenAPI, tareas programadas y filtro de API Key con límite de peticiones |
 
-| Vista | `controller` | `ArticuloController` |
+Otras carpetas: `despliegue/https` (Caddy) y `despliegue/monitoreo` (Prometheus y Grafana). El esquema lo crea Flyway con las migraciones de `src/main/resources/db/migration` (V1 a V7; la V2 son datos de demostración).
 
-| Lógica | `service` | `ArticuloService` |
+## Endpoints
 
-| Acceso a datos | `repository` | `ArticuloRepository` |
-
-| Modelo | `model` | `Articulo`, `TipoArticulo` |
-
-| Transferencia | `dto` | `ArticuloDto` |
-
-| Configuración | `config` | `OpenApiConfig` |
-
-
-
-La tabla `articulo` se crea con la migración `src/main/resources/db/migration/V1\_\_esquema\_inicial.sql`
-
-y los datos de demostración con `V2\_\_datos\_demo.sql`.
-
-
-
-\## Endpoint
-
-
-
-| Método | Ruta | Respuesta |
-
+| Método | Ruta | Historia |
 |---|---|---|
+| GET | `/inventario/articulos/{codigo}` | Sprint 0 |
+| POST | `/inventario/productos-terminados` | HU_CUTIT_01 |
+| POST | `/inventario/materias-primas` | HU_CUTIT_11 |
+| POST | `/inventario/articulos-terceros` | HU_CUTIT_14 |
+| PUT | `/inventario/articulos/{codigo}/umbral` | HU_CUTIT_06 |
+| PATCH | `/inventario/articulos/{codigo}` | HU_CUTIT_10 |
+| POST | `/inventario/ingresos/fabricacion` | HU_CUTIT_03 |
+| POST | `/inventario/ingresos/compras/articulos-terceros` | HU_CUTIT_13 |
+| POST | `/inventario/ingresos/compras/materias-primas` | HU_CUTIT_15 |
+| POST | `/inventario/salidas/pedidos/productos-terminados` | HU_CUTIT_04 |
+| POST | `/inventario/salidas/pedidos/articulos-terceros` | HU_CUTIT_05 |
+| POST | `/inventario/salidas/fabricacion` | HU_CUTIT_12 |
+| GET | `/inventario/existencias` | HU_CUTIT_02 |
+| GET | `/inventario/stock-bajo` | HU_CUTIT_07 |
+| GET | `/inventario/materias-primas` | HU_CUTIT_08 |
+| GET | `/inventario/articulos-terceros` | HU_CUTIT_09 |
+| GET | `/inventario/articulos/{codigo}/movimientos` | HU_CUTIT_16 |
+| POST | `/webhooks/notificaciones` | HU_CUTIT_17 (callback de Notificaciones) |
 
-| GET | `/inventario/articulos/{codigo}` | `200` con el artículo, o `404` si no existe |
+Además: `GET /actuator/health` y `GET /actuator/prometheus`. Las respuestas de cada endpoint están documentadas en Swagger: http://localhost:8080/swagger-ui.html (en producción, `https://16-59-140-107.sslip.io/swagger-ui.html`).
 
+## Seguridad
 
+Si la variable `API_KEYS` tiene valor, toda petición debe llevar la cabecera `X-API-Key` con la llave de un consumidor (`fabricacion`, `materiales`, `inventario-pruebas` y `prometheus`); sin llave o con una inválida responde `401`. Cada consumidor tiene un límite de peticiones por minuto (`LIMITE_PETICIONES_MINUTO`, 60 por defecto) y al superarlo recibe `429`. Son públicos `/actuator/health`, `/swagger-ui`, `/v3/api-docs` y `/webhooks/notificaciones` (este último se autentica con la firma de Notificaciones). El acceso es por API Key por consumidor, sin roles. Con `API_KEYS` vacía la API queda abierta (local y pruebas).
 
-Ejemplos: `PT-00001` devuelve 200 y `PT-99999` devuelve 404.
-
-
-
-Documentación interactiva (Swagger): http://localhost:8080/swagger-ui.html
-
-
-
-\## Ejecutar con Docker
-
-
+## Ejecutar con Docker
 
 ```bash
-
 cp .env.example .env
-
 docker compose up --build
-
 ```
-
-
 
 En Windows (PowerShell): `Copy-Item .env.example .env`.
 
+Para cambiar el esquema, añada una nueva migración versionada de Flyway (la siguiente es `V8__...sql`). Conserve las migraciones ya aplicadas y el volumen de PostgreSQL para preservar los datos.
 
-
-Para cambiar el esquema, añade una nueva migración versionada de Flyway (por ejemplo, `V3__cambio_de_esquema.sql`). Conserva las migraciones ya aplicadas y el volumen de PostgreSQL para preservar los datos.
-
-
-
-\## Pruebas y cobertura
-
-
+## Pruebas y cobertura
 
 Se necesita Docker en ejecución, porque las pruebas usan Testcontainers con PostgreSQL.
 
-
-
 ```bash
-
+./gradlew checkstyleMain checkstyleTest
 ./gradlew test
-
 ./gradlew integrationTest
-
 ./gradlew jacocoTestReport
-
 ```
 
-
-
-En Windows (PowerShell) use `.\\gradlew.bat` en lugar de `./gradlew`.
-
-
+En Windows (PowerShell) use `.\gradlew.bat` en lugar de `./gradlew`.
 
 Reporte de cobertura: `build/reports/jacoco/test/html/index.html`
 
-
-
-El CI exige una cobertura de líneas de al menos 80 %.
+El CI corre en cada Pull Request hacia `develop` (Checkstyle sin advertencias, pruebas, cobertura de líneas de al menos 80 % y SonarCloud) y publica el reporte de JaCoCo como artefacto durante 7 días.
 
 ## Integración con Notificaciones (alertas de stock)
 
@@ -209,7 +165,7 @@ Los archivos están en `despliegue/monitoreo/` y son independientes del desplieg
    cp .env.example .env   # y escriba GRAFANA_ADMIN_PASSWORD
    docker compose up -d
    ```
-3. Abra el puerto 3000 (TCP) en el Security Group y entre a `http://<IP>:3000` con el usuario `admin` y esa contraseña. Prometheus queda solo en `127.0.0.1:9090` del servidor, sin acceso desde Internet.
+3. Grafana escucha en el puerto 3000 del servidor; entre con el usuario `admin` y esa contraseña. En producción se publica por HTTPS en `https://grafana.16-59-140-107.sslip.io` con el mismo Caddy (esa regla del Caddyfile está solo en el servidor). Prometheus queda solo en `127.0.0.1:9090`, sin acceso desde Internet.
 4. Verifique en `http://127.0.0.1:9090/targets` (con un túnel SSH o `curl` desde el servidor) que `inventario-api` esté `UP`. Haga algunas peticiones a la API para que el tablero muestre datos.
 
 La llave de Prometheus y la contraseña de Grafana son privadas: no van al repositorio ni a Trello. En local se puede probar igual con `docker compose up` en la raíz y luego el mismo `docker compose up -d` en `despliegue/monitoreo` (si `API_KEYS` está vacía, la llave del archivo se ignora).
@@ -218,16 +174,18 @@ Las instancias pequeñas pueden quedarse cortas de memoria: Prometheus y Grafana
 
 ## Despliegue continuo en EC2
 
-El workflow se ejecuta manualmente sobre `main`. Elige uno de estos modos:
+El workflow `.github/workflows/cd.yml` ("CD — Docker Hub y EC2") se ejecuta **automáticamente con cada push a `main`**, es decir, cada vez que se integra un Pull Request de `develop` hacia `main`, y también se puede ejecutar a mano con `workflow_dispatch`. En un push usa el modo `deploy`; a mano se elige uno de estos modos:
 
 - `build` (predeterminado) usa el entorno `cd-validation`, valida Compose y Bash y construye la imagen en el runner.
 - `publish` usa el entorno `dockerhub`, construye la imagen y la publica con el SHA completo del commit como etiqueta.
-- `deploy` primero construye y publica como en `publish`. Luego, con la aprobación de `production`, actualiza solo el backend de EC2 usando el digest SHA-256 publicado.
+- `deploy` primero construye y publica como en `publish`. Luego, en el entorno `production`, actualiza solo el backend de EC2 usando el digest SHA-256 publicado.
+
+El CD solo recrea el contenedor del backend: Caddy, Prometheus y Grafana tienen sus propios Compose y no se reinician.
 
 ### Entornos de GitHub
 
 - En `dockerhub`, configura `DOCKERHUB_USERNAME` y `DOCKERHUB_TOKEN` como secretos.
-- En `production`, configura las variables `AWS_ROLE_ARN`, `EC2_INSTANCE_ID` y `EC2_DEPLOY_ENABLED`. Limita el entorno a `main` y exige la aprobación de un revisor. **Mantén `EC2_DEPLOY_ENABLED=false` hasta que el despliegue esté autorizado.** Este control se aplica al paso de EC2. El modo `deploy` puede publicar la imagen antes de llegar a ese control.
+- En `production`, configura las variables `AWS_ROLE_ARN`, `EC2_INSTANCE_ID` y `EC2_DEPLOY_ENABLED`. Limita el entorno a `main`. `EC2_DEPLOY_ENABLED` debe ser `true` para que el paso de EC2 se ejecute; con `false` el job falla antes de tocar el servidor. Si el entorno exige aprobación de un revisor, el job espera esa aprobación. El modo `deploy` publica la imagen antes de llegar a ese control.
 - El job obtiene credenciales temporales mediante GitHub OIDC y usa Systems Manager (SSM) en `us-east-2`. El rol debe confiar en el contexto OIDC de `production` y permitir `ssm:SendCommand` con `AWS-RunShellScript` sobre la instancia indicada, además de `ssm:GetCommandInvocation` para consultar el resultado.
 
 ### Verificaciones antes de desplegar
@@ -236,7 +194,7 @@ El workflow se ejecuta manualmente sobre `main`. Elige uno de estos modos:
 2. Guarda el Compose y la referencia de imagen anteriores. Verifica un respaldo de PostgreSQL y ensaya la compatibilidad de Flyway sobre una restauración aislada.
 3. Instala en `/home/ubuntu/despliegue` el `docker-compose.aws.yml` exacto del commit aprobado, conservando el `.env` privado del servidor. El workflow compara el SHA-256 del archivo, verifica el puerto 8080 y exige que PostgreSQL esté saludable antes de actualizar el backend.
 
-Cuando Compose y Actuator confirman que el backend está saludable, el script reemplaza de forma atómica `.inventario-image.env`. Este archivo guarda el último digest confirmado como `DOCKER_IMAGE=<imagen@sha256:digest>`. Después del primer despliegue saludable, consulta el estado del proyecto en EC2 con este comando:
+Cuando Compose y Actuator confirman que el backend está saludable, el script reemplaza de forma atómica `.inventario-image.env`. Este archivo guarda el último digest confirmado como `DOCKER_IMAGE=<imagen@sha256:digest>`. Después de cada despliegue saludable, consulta el estado del proyecto en EC2 con este comando:
 
 ```bash
 cd ~/despliegue
@@ -244,9 +202,3 @@ env -u DOCKER_IMAGE docker compose --env-file .env --env-file .inventario-image.
 ```
 
 `.inventario-image.env` tiene prioridad sobre `.env`. `env -u DOCKER_IMAGE` evita que una variable exportada en la sesión tenga prioridad sobre ambos archivos. Si el intento falla después de recrear el backend, el archivo conserva el digest anterior. La recuperación del contenedor es manual y requiere una versión de Compose y una imagen compatibles con la base de datos.
-
-### Activación futura desde `main`
-
-1. Tras aprobar el ensayo manual, añade el evento `push` con `branches: [main]` y conserva `workflow_dispatch`.
-2. Usa el modo `deploy` para los eventos `push` y `inputs.mode` para las ejecuciones manuales. Aplica ese modo al entorno de construcción, al inicio de sesión en Docker Hub, a la publicación y a la condición del job de despliegue.
-3. Mantén la aprobación de `production`, la variable `EC2_DEPLOY_ENABLED` y las comprobaciones de Compose y salud. Hasta automatizar la entrega de Compose, instala en EC2 la versión exacta cada vez que cambie ese archivo, antes de aprobar el job de producción.
